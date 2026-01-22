@@ -1,0 +1,33 @@
+# =============================================================================
+# DEPENDÊNCIAS - Fase 1: Pré-processamento de Áudio
+# Projeto: Detecção de Pneumonia/Bronquite via Tosse
+# =============================================================================
+
+# Processamento numérico
+numpy>=1.21.0
+
+# Manipulação de dados
+pandas>=1.3.0
+
+# Processamento de áudio (principal)
+librosa>=0.9.0
+
+# Leitura/escrita de arquivos de áudio
+soundfile>=0.10.0
+
+# Processamento de sinais (filtro Butterworth)
+scipy>=1.7.0
+
+# Machine Learning (train_test_split)
+scikit-learn>=1.0.0
+
+# Visualização (espectrogramas)
+matplotlib>=3.4.0
+
+# =============================================================================
+# INSTALAÇÃO:
+# pip install -r requirements.txt
+#
+# Ou instalação mínima:
+# pip install numpy pandas librosa scikit-learn scipy matplotlib soundfile
+# =============================================================================
