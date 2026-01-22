@@ -1,4 +1,4 @@
-# 🫁 ISPI 2026 - Detector de Doenças Respiratórias
+# ISPI 2026 - Detector de Doenças Respiratórias
 
 > **Sistema de Inteligência Artificial para detecção de Pneumonia e Bronquite através de sons respiratórios**
 
@@ -8,7 +8,7 @@
 
 ---
 
-## 📋 Índice
+## Índice
 
 1. [Visão Geral](#-visão-geral)
 2. [Arquitetura do Sistema](#-arquitetura-do-sistema)
@@ -22,7 +22,7 @@
 
 ---
 
-## 🎯 Visão Geral
+## Visão Geral
 
 Este projeto utiliza **Deep Learning** para classificar sons respiratórios em três categorias:
 
@@ -37,7 +37,7 @@ Criar uma ferramenta acessível de triagem preliminar que pode ser usada em smar
 
 ---
 
-## 🏗️ Arquitetura do Sistema
+## Arquitetura do Sistema
 
 ```
 ┌─────────────────┐     ┌──────────────────┐     ┌─────────────────┐
@@ -60,7 +60,7 @@ O sistema opera em **3 fases**:
 
 ---
 
-## 📊 Dataset ICBHI
+## Dataset ICBHI
 
 Utilizamos o **ICBHI Respiratory Sound Database**, um dataset de referência mundial para pesquisa em sons respiratórios.
 
@@ -86,7 +86,7 @@ Utilizamos o **ICBHI Respiratory Sound Database**, um dataset de referência mun
 
 ---
 
-## 🔄 Pipeline de Processamento
+## Pipeline de Processamento
 
 ### Arquivo: `audio_preprocessing.py`
 
@@ -135,7 +135,7 @@ processed_data/
 
 ---
 
-## 🧠 Modelo de Machine Learning
+## Modelo de Machine Learning
 
 ### Arquivo: `train_model.py`
 
@@ -207,7 +207,7 @@ DROPOUT_RATE = 0.4
 
 ---
 
-## 📱 Aplicativo Mobile
+## Aplicativo Mobile
 
 ### Pasta: `respiratory_app/`
 
@@ -245,12 +245,12 @@ respiratory_app/
 
 ---
 
-## 📁 Estrutura de Arquivos
+## Estrutura de Arquivos
 
 ```
 ISPI2026/
 │
-├── 📊 DADOS
+├── DADOS
 │   ├── ICBHI_final_database/     # Dataset original (1843 arquivos)
 │   ├── data/                     # Organizado por diagnóstico
 │   │   ├── Bronchitis/
@@ -260,13 +260,13 @@ ISPI2026/
 │   ├── processed_data/           # Espectrogramas processados (.npy)
 │   └── diagnostic.md             # Mapeamento paciente→diagnóstico
 │
-├── 🐍 SCRIPTS PYTHON
+├── SCRIPTS PYTHON
 │   ├── audio_preprocessing.py    # Fase 1: Pré-processamento
 │   ├── train_model.py            # Fase 2: Treinamento
 │   ├── organize_dataset.py       # Organização do dataset
 │   └── test_spectrogram.py       # Testes unitários
 │
-├── 🤖 MODELOS TREINADOS
+├── MODELOS TREINADOS
 │   ├── models/
 │   │   ├── best_model.keras      # Modelo Keras (~14 MB)
 │   │   ├── model.tflite          # Modelo mobile (~3 MB)
@@ -274,16 +274,16 @@ ISPI2026/
 │   ├── confusion_matrix.png      # Matriz de confusão
 │   └── training_history.png      # Gráficos de treino
 │
-├── 📱 APP MOBILE
+├── APP MOBILE
 │   └── respiratory_app/          # Projeto Flutter
 │
-└── 📋 CONFIGURAÇÃO
+└── CONFIGURAÇÃO
     └── requirements.txt          # Dependências Python
 ```
 
 ---
 
-## 🚀 Como Executar
+## Como Executar
 
 ### Pré-requisitos
 
@@ -326,7 +326,7 @@ flutter run
 
 ---
 
-## 📈 Resultados
+## Resultados
 
 ### Métricas de Desempenho
 
@@ -347,13 +347,13 @@ Os resultados variam conforme o treinamento, mas tipicamente:
 
 ---
 
-## 👥 Equipe
+##  Equipe
 
 **Projeto Escolar ISPI 2026**
 
 ---
 
-## 📚 Referências
+## Referências
 
 1. **ICBHI Dataset**: Rocha, B. M., et al. (2019). "The ICBHI Respiratory Sound Database"
 2. **MobileNetV2**: Sandler, M., et al. (2018). "MobileNetV2: Inverted Residuals and Linear Bottlenecks"
@@ -362,13 +362,13 @@ Os resultados variam conforme o treinamento, mas tipicamente:
 
 ---
 
-## ⚠️ Aviso Legal
+## Aviso Legal
 
 Este sistema é uma **ferramenta de triagem educacional** e **NÃO substitui diagnóstico médico profissional**. Sempre consulte um profissional de saúde qualificado para diagnóstico e tratamento de condições respiratórias.
 
 ---
 
-## 📄 Licença
+## Licença
 
 Este projeto foi desenvolvido para fins educacionais como parte do currículo ISPI 2026.
 
