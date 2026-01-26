@@ -540,20 +540,7 @@ def preprocess_dataset(
 # =============================================================================
 
 def load_processed_data(processed_path: str) -> Dict[str, any]:
-    """
-    Carrega os dados pré-processados salvos.
-    
-    Args:
-        processed_path: Caminho para pasta com dados processados.
-    
-    Returns:
-        Dicionário com X_train, y_train, X_val, y_val, X_test, y_test, class_names.
-    
-    Exemplo:
-        >>> data = load_processed_data("./processed_data")
-        >>> X_train, y_train = data['X_train'], data['y_train']
-        >>> print(f"Treino: {X_train.shape}")
-    """
+    """Carrega os dados que ja foram processados (os .npy)."""
     processed_path = Path(processed_path)
     
     data = {
@@ -575,16 +562,16 @@ def load_processed_data(processed_path: str) -> Dict[str, any]:
     return data
 
 
-# =============================================================================
-# EXECUÇÃO COMO SCRIPT
-# =============================================================================
+# -----------------------------------------------------------------------------
+# RODA COMO SCRIPT
+# -----------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    # Configurar caminhos (ajuste conforme sua estrutura)
-    INPUT_PATH = "./data"           # Pasta com áudios organizados por classe
-    OUTPUT_PATH = "./processed_data"  # Pasta para salvar dados processados
+    # Caminhos (ajusta se precisar)
+    INPUT_PATH = "./data"             # Pasta com audios organizados por classe
+    OUTPUT_PATH = "./processed_data"  # Onde salvar os espectrogramas
     
-    # Verificar se a pasta de entrada existe
+    # Verifica se existe
     if not os.path.exists(INPUT_PATH):
         print(f"[ERRO] Pasta de entrada não encontrada: {INPUT_PATH}")
         print("\nCrie a estrutura de pastas esperada:")
@@ -595,31 +582,30 @@ if __name__ == "__main__":
         print("\nOu ajuste a variável INPUT_PATH no script.")
         exit(1)
     
-    # Executar pré-processamento
+    # Roda o preprocessamento
     try:
         result = preprocess_dataset(INPUT_PATH, OUTPUT_PATH, save_images=True)
         
         print("\n" + "=" * 60)
-        print("PRÓXIMOS PASSOS:")
+        print("E AGORA?")
         print("=" * 60)
         print("""
-1. Verifique os espectrogramas gerados em:
+1. Da uma olhada nos espectrogramas em:
    {}/spectrograms_preview/
 
-2. Para carregar os dados no seu modelo:
+2. Pra usar no modelo, faz assim:
    from audio_preprocessing import load_processed_data
    data = load_processed_data("{}")
    
    X_train = data['X_train']
    y_train = data['y_train']
 
-3. Os dados estão prontos para treinar MobileNetV2:
-   - Input shape: (batch, 128, 157, 1) para 5 segundos
-   - Classes: {}
+3. Pronto! Agora e so treinar.
+   Classes: {}
         """.format(OUTPUT_PATH, OUTPUT_PATH, result['class_names']))
         
     except Exception as e:
-        print(f"\n[ERRO FATAL] {e}")
+        print(f"\n[ERRO] {e}")
         import traceback
         traceback.print_exc()
         exit(1)
