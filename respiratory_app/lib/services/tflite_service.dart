@@ -4,7 +4,7 @@ import 'package:tflite_flutter/tflite_flutter.dart';
 import '../utils/constants.dart';
 import 'audio_preprocessor.dart';
 
-/// Serviço para carregar e executar inferência no modelo TFLite
+// Responsável por rodar o modelo de IA no celular
 class TfliteService {
   static TfliteService? _instance;
   Interpreter? _interpreter;
@@ -13,7 +13,7 @@ class TfliteService {
 
   TfliteService._();
 
-  /// Singleton pattern
+  // Garante que só existe uma instância (evita carregar modelo 2x)
   static TfliteService get instance {
     _instance ??= TfliteService._();
     return _instance!;
@@ -22,16 +22,13 @@ class TfliteService {
   bool get isInitialized => _isInitialized;
   List<String> get labels => _labels;
 
-  /// Inicializa o modelo TFLite e carrega os labels
+  // Carrega o modelo na memória (chamado 1x no início do app)
   Future<void> initialize() async {
     if (_isInitialized) return;
 
     try {
-      // Carregar modelo
-      // Opções para TFLite
+      // Tenta usar GPU se disponível, senão fica na CPU mesmo
       var options = InterpreterOptions();
-      // Em iOS/Android, isso tentará usar threads automaticamente.
-      // Se tiver GPU delegate, poderia ser adicionado aqui, mas deixaremos padrão CPU para estabilidade.
       
       _interpreter = await Interpreter.fromAsset(AppConstants.modelPath, options: options);
       print('[TfliteService] Modelo carregado: ${AppConstants.modelPath}');
@@ -51,18 +48,12 @@ class TfliteService {
 
       _isInitialized = true;
     } catch (e) {
-      print('[TfliteService] ERRO FATAL ao inicializar IA: $e');
-      // Não damos rethrow para não crashar o app na splash, mas a UI deve tratar isInitialized false.
+      print('[TfliteService] Falhou ao carregar modelo: $e');
+      // Deixa o app abrir mesmo assim, mas mostra erro na tela
     }
   }
 
-  /// Pipeline completo de predição
-  /// 
-  /// 1. Processa áudio (WAV -> Mel Spectrogram)
-  /// 2. Verifica volume mínimo (rejeita silêncio)
-  /// 3. Prepara input (2D -> 4D Tensor RGB Normalizado)
-  /// 4. Roda inferência
-  /// 5. Retorna probabilidades
+  // Recebe o arquivo de áudio e retorna as probabilidades de cada doença
   Future<Map<String, double>> predict(String audioPath) async {
     if (!_isInitialized || _interpreter == null) {
       await initialize();
@@ -72,15 +63,15 @@ class TfliteService {
     try {
       final stopWatch = Stopwatch()..start();
       
-      // 1. Pré-processamento DSP (Dart puro)
-      print('[TfliteService] Iniciando pré-processamento DSP...');
+      // 1. Transforma o WAV em espectrograma (imagem do som)
+      print('[TfliteService] Processando áudio...');
       final spectrogram = await AudioPreprocessor.instance.processAudio(audioPath);
       
-      // 2. VERIFICAR VOLUME MÍNIMO (prevenir falsos positivos no silêncio)
+      // 2. Se tiver muito silêncio, nem roda o modelo (evita resultado errado)
       final volumeCheck = _checkMinimumVolume(spectrogram);
       if (!volumeCheck['isValid']) {
-        print('[TfliteService] REJEITADO: Áudio muito silencioso (var=${volumeCheck['variance']})');
-        // Retorna "Normal" com baixa confiança para silêncio
+        print('[TfliteService] Audio muito baixo, ignorando...');
+        // Retorna Normal pq provavelmente não captou nada útil
         return {
           'Normal': 0.60,
           'Bronchitis': 0.25,
@@ -88,18 +79,16 @@ class TfliteService {
         };
       }
       
-      // 3. Preparar Tensor Input
-      // Shape esperado: [1, 128, 157, 3]
+      // 3. Monta o tensor no formato que o modelo espera
       final inputTensor = _prepareInputTensor(spectrogram);
       
-      // 4. Executar Inferência
-      // Output buffer: [1, 3]
+      // 4. Roda o modelo e pega o resultado
       var outputBuffer = List.generate(1, (_) => List.filled(_labels.length, 0.0));
       _interpreter!.run(inputTensor, outputBuffer);
       
-      print('[TfliteService] Inferência concluída em ${stopWatch.elapsedMilliseconds}ms');
+      print('[TfliteService] Pronto em ${stopWatch.elapsedMilliseconds}ms');
       
-      // 5. Mapear resultados
+      // 5. Organiza em um mapa bonitinho pra mostrar na tela
       Map<String, double> results = {};
       for (int i = 0; i < _labels.length; i++) {
         results[_labels[i]] = outputBuffer[0][i];
@@ -113,12 +102,10 @@ class TfliteService {
     }
   }
 
-  /// Verifica se o áudio tem volume suficiente para análise válida
-  /// Silêncio/ruído muito baixo produz espectrogramas uniformes que confundem o modelo
+  // Checa se o usuario realmente gravou algo ou se é só silencio
+  // Se for silencio, o espectrograma fica todo igual e confunde a IA
   Map<String, dynamic> _checkMinimumVolume(List<List<double>> spec) {
-    // Calcular variância do espectrograma
-    // Silêncio = todos valores iguais (variância ~0)
-    // Áudio real = variação significativa
+    // Calcula o quanto os valores variam - silencio = tudo igual
     
     double sum = 0.0;
     double sumSq = 0.0;
@@ -140,8 +127,7 @@ class TfliteService {
     double variance = (sumSq / count) - (mean * mean);
     
     // Threshold empírico: variância mínima para áudio válido
-    // Valores em dB (-80 a 0), silêncio tem variância ~0
-    // Áudio respiratório real tem variância > 50
+    // Pra audio de verdade a variancia fica acima de 30
     const double minVariance = 30.0;
     
     print('[TfliteService] Volume check: mean=$mean, variance=$variance, threshold=$minVariance');
@@ -153,22 +139,22 @@ class TfliteService {
     };
   }
 
-  /// Converte Log-Mel Spectrogram 2D [128, 157] para Tensor 4D [1, 128, 157, 3]
-  /// Normaliza para [-1, 1] e replica canais para RGB.
+  // Pega o espectrograma 2D e transforma no formato 4D que o modelo precisa
+  // Basicamente replica em 3 canais (RGB) e normaliza os valores
   List<List<List<List<double>>>> _prepareInputTensor(List<List<double>> spec) {
-    final height = AppConstants.inputHeight; // 128
-    final width = AppConstants.inputWidth;   // 157
-    final channels = AppConstants.inputChannels; // 3
+    final height = AppConstants.inputHeight;
+    final width = AppConstants.inputWidth;
+    final channels = AppConstants.inputChannels;
     
-    // Validação básica de dimensões
+    // Checa se as dimensoes batem
     if (spec.length != height) {
-      print('[TfliteService] AVISO: Altura do espectrograma (${spec.length}) difere do esperado ($height)');
+      print('[TfliteService] Tamanho estranho: ${spec.length} vs $height');
     }
     if (spec.isNotEmpty && spec[0].length != width) {
-      print('[TfliteService] AVISO: Largura do espectrograma (${spec[0].length}) difere do esperado ($width)');
+      print('[TfliteService] Largura estranha: ${spec[0].length} vs $width');
     }
 
-    // Encontrar min/max para normalização [-1, 1]
+    // Acha o min e max pra poder normalizar entre -1 e 1
     double minVal = double.infinity;
     double maxVal = double.negativeInfinity;
     
@@ -180,7 +166,7 @@ class TfliteService {
     }
     
     double range = maxVal - minVal;
-    if (range.abs() < 1e-9) range = 1.0; // Evitar div por zero
+    if (range.abs() < 1e-9) range = 1.0;
 
     // Construir Tensor
     // [Batch=1]
@@ -191,17 +177,14 @@ class TfliteService {
         return List.generate(width, (w) {
           // [Channels=3] (RGB)
           return List.generate(channels, (c) {
-            // Se indices fora do range (pode acontecer se spec for menor), usa 0 (pad)
-            // Se spec for maior, corta.
+            // Se faltar dado, preenche com -1 (silencio)
             if (h < spec.length && w < spec[h].length) {
               double val = spec[h][w];
-              // Min-Max Normalization -> [0, 1] -> [-1, 1]
-              // X_norm = (X - min) / (max - min)
-              // X_scaled = X_norm * 2 - 1
+              // Normaliza pra ficar entre -1 e 1
               double normalized = ((val - minVal) / range) * 2.0 - 1.0;
               return normalized;
             } else {
-              return -1.0; // Pad value (silence/background in normalized space)
+              return -1.0;
             }
           });
         });

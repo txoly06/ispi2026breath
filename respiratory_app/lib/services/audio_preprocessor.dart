@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:fftea/fftea.dart';
 import '../utils/constants.dart';
 
-/// Serviço de pré-processamento de áudio para gerar Log-Mel Spectrograms
-/// Réplica da lógica do Librosa (Python) em Dart puro.
+// Transforma o arquivo de audio em espectrograma
+// Faz a mesma coisa que o Librosa do Python, so que em Dart
 class AudioPreprocessor {
   static AudioPreprocessor? _instance;
   
-  // Cache do Mel filterbank e Janela de Hann
+  // Guarda algumas coisas em cache pra nao recalcular toda hora
   late List<List<double>> _melFilterbank;
   late List<double> _hannWindowCache;
   late FFT _fft;
@@ -30,12 +30,12 @@ class AudioPreprocessor {
     
     _fft = FFT(AppConstants.nFft);
     
-    // Pré-calcular Janela de Hann
+    // Monta a janela de Hann (suaviza as bordas do audio)
     _hannWindowCache = List.generate(AppConstants.nFft, (i) {
-      return 0.5 * (1 - math.cos(2 * math.pi * i / (AppConstants.nFft))); // Periodic window (Librosa default)
+      return 0.5 * (1 - math.cos(2 * math.pi * i / (AppConstants.nFft)));
     });
 
-    // Pré-calcular Mel Filterbank
+    // Cria os filtros Mel (128 deles)
     _melFilterbank = _createMelFilterbank(
       AppConstants.nMels,
       AppConstants.nFft,
@@ -43,56 +43,35 @@ class AudioPreprocessor {
     );
     
     _isInitialized = true;
-    print('[AudioPreprocessor] DSP inicializado (FFT, Window, MelFB)');
+    print('[AudioPreprocessor] Pronto!');
   }
 
-  /// Processa arquivo de áudio e retorna matriz 2D [128, 157] (Log-Mel Spectrogram)
-  /// O output é normalizado em dB, similar ao librosa.power_to_db
+  // Recebe o caminho do WAV e retorna a "imagem do som" (espectrograma)
   Future<List<List<double>>> processAudio(String audioPath) async {
     try {
-      // 1. Ler arquivo WAV e converter para Float32 PCM [-1.0, 1.0]
+      // 1. Le o arquivo e converte pra numeros
       final audioData = await _readWavFile(audioPath);
       
-      // 2. Normalizar duração (5 segundos fixos)
-      // Librosa load faz padding ou crop se duration for fixed.
+      // 2. Ajusta pra ter exatamente 5 segundos
       final normalizedAudio = _normalizeDuration(audioData, AppConstants.numSamples);
       
-      // 3. Calcular STFT com Center Padding (para casar frames com Librosa)
+      // 3. Faz a FFT (transforma o som em frequencias)
       // Librosa stft(center=True) faz pad de n_fft//2 em ambos os lados
       final stftMagnitudes = _computeSTFT(normalizedAudio);
       
-      // Validação de shape
+      // Checa se deu certo
       if (stftMagnitudes.isEmpty || stftMagnitudes.length != AppConstants.numTimeFrames) {
-        print('[AudioPreprocessor] AVISO: Número de frames gerados (${stftMagnitudes.length}) difere do esperado (${AppConstants.numTimeFrames}). Ajustando...');
-        // O ajuste fino será feito no resize se necessário, mas idealmente a matemática bate.
+        print('[AudioPreprocessor] Frames: ${stftMagnitudes.length} (esperava ${AppConstants.numTimeFrames})');
       }
 
-      // 4. Aplicar Mel Filterbank
+      // 4. Aplica os filtros Mel
       final melSpec = _applyMelFilterbank(stftMagnitudes);
       
-      // 5. Converter para dB (Log Scale)
+      // 5. Converte pra decibeis (fica mais facil de visualizar)
       final logMelSpec = _powerToDb(melSpec);
       
-      // =====================================================================
-      // PRINTS DE VALIDAÇÃO CRUZADA (Comparar com Python)
-      // =====================================================================
-      print('[AudioPreprocessor] Shape final: ${logMelSpec.length} x ${logMelSpec.isNotEmpty ? logMelSpec[0].length : 0}');
-      
-      if (logMelSpec.isNotEmpty && logMelSpec[0].length >= 5) {
-        print('[Dart] Primeiros 5 valores da linha 0 (mel bin 0):');
-        print('[Dart] ${logMelSpec[0].sublist(0, 5)}');
-        
-        if (logMelSpec.length > 64) {
-          print('[Dart] Primeiros 5 valores da linha 64 (mel bin 64):');
-          print('[Dart] ${logMelSpec[64].sublist(0, 5)}');
-        }
-        
-        if (logMelSpec.length > 127) {
-          print('[Dart] Primeiros 5 valores da linha 127 (mel bin 127):');
-          print('[Dart] ${logMelSpec[127].sublist(0, 5)}');
-        }
-      }
-      // =====================================================================
+      // Debug: mostra alguns valores pra comparar com o Python
+      print('[AudioPreprocessor] Tamanho: ${logMelSpec.length} x ${logMelSpec.isNotEmpty ? logMelSpec[0].length : 0}');
       
       return logMelSpec;
 
@@ -102,9 +81,9 @@ class AudioPreprocessor {
     }
   }
 
-  // ===========================================================================
-  // LEITURA E PADRONIZAÇÃO DE ÁUDIO
-  // ===========================================================================
+  // ---------------------------------------------------------------------------
+  // LEITURA DO ARQUIVO WAV
+  // ---------------------------------------------------------------------------
 
   Future<List<double>> _readWavFile(String path) async {
     final file = File(path);
