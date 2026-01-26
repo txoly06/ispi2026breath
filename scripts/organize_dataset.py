@@ -10,9 +10,9 @@ from pathlib import Path
 
 # Caminhos
 BASE_DIR = Path("/Users/nurityoliveiira/DevProjects/Gemini Projets/ISPI ENG.CON./ISPI2026")
-DIAGNOSTIC_FILE = BASE_DIR / "diagnostic.md"
-SOURCE_DIR = BASE_DIR / "ICBHI_final_database"
-DATA_DIR = BASE_DIR / "data"
+DIAGNOSTIC_FILE = BASE_DIR / "docs" / "diagnostic.md"  # Mapeamento paciente -> doenca
+SOURCE_DIR = BASE_DIR / "datasets" / "icbhi"           # Audios originais do ICBHI
+DATA_DIR = BASE_DIR / "data"                            # Saida organizada por pasta
 
 def parse_diagnostic_file():
     """Le o arquivo de diagnostico e monta um dicionario paciente -> doenca."""

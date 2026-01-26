@@ -59,22 +59,12 @@ class AudioConfig:
 # -----------------------------------------------------------------------------
 
 def load_audio(file_path: str, target_sr: int = AudioConfig.TARGET_SAMPLE_RATE) -> Tuple[np.ndarray, int]:
-    """
-    Carrega um arquivo de áudio e converte para mono com sample rate especificado.
-    
-    Args:
-        file_path: Caminho para o arquivo de áudio.
-        target_sr: Sample rate desejado (padrão: 16000 Hz).
-    
-    Returns:
-        Tuple contendo (sinal de áudio como array NumPy, sample rate).
-    """
+    """Carrega um arquivo de audio e converte pra mono em 16kHz."""
     try:
-        # Carregar áudio (mono=True força conversão para mono)
         audio, sr = librosa.load(file_path, sr=target_sr, mono=AudioConfig.MONO)
         return audio, sr
     except Exception as e:
-        print(f"[ERRO] Falha ao carregar {file_path}: {e}")
+        print(f"[ERRO] Nao consegui carregar {file_path}: {e}")
         return None, None
 
 
@@ -83,17 +73,7 @@ def normalize_duration(
     sr: int, 
     target_duration: float = AudioConfig.TARGET_DURATION
 ) -> np.ndarray:
-    """
-    Normaliza a duração do áudio para um valor fixo usando corte ou padding.
-    
-    Args:
-        audio: Sinal de áudio como array NumPy.
-        sr: Sample rate do áudio.
-        target_duration: Duração desejada em segundos.
-    
-    Returns:
-        Array de áudio com duração normalizada.
-    """
+    """Ajusta o audio pra ter exatamente 5 segundos (corta ou preenche com zeros)."""
     target_length = int(sr * target_duration)
     current_length = len(audio)
     
@@ -111,9 +91,9 @@ def normalize_duration(
     return audio
 
 
-# =============================================================================
-# FUNÇÕES DE LIMPEZA E FILTRAGEM
-# =============================================================================
+# -----------------------------------------------------------------------------
+# FILTROS E LIMPEZA DO AUDIO
+# -----------------------------------------------------------------------------
 
 def butter_bandpass(
     lowcut: int, 
@@ -121,18 +101,7 @@ def butter_bandpass(
     sr: int, 
     order: int = AudioConfig.FILTER_ORDER
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """
-    Cria coeficientes para filtro Butterworth bandpass.
-    
-    Args:
-        lowcut: Frequência de corte inferior (Hz).
-        highcut: Frequência de corte superior (Hz).
-        sr: Sample rate do áudio.
-        order: Ordem do filtro.
-    
-    Returns:
-        Coeficientes (b, a) do filtro.
-    """
+    """Cria os coeficientes do filtro Butterworth (remove frequencias que nao interessam)."""
     nyquist = 0.5 * sr
     low = lowcut / nyquist
     high = highcut / nyquist
@@ -152,21 +121,7 @@ def apply_bandpass_filter(
     highcut: int = AudioConfig.HIGH_FREQ,
     order: int = AudioConfig.FILTER_ORDER
 ) -> np.ndarray:
-    """
-    Aplica filtro Butterworth bandpass para remover ruído fora da faixa de interesse.
-    
-    Mantém frequências entre lowcut e highcut Hz (ideal para voz/tosse).
-    
-    Args:
-        audio: Sinal de áudio como array NumPy.
-        sr: Sample rate do áudio.
-        lowcut: Frequência de corte inferior (padrão: 100 Hz).
-        highcut: Frequência de corte superior (padrão: 4000 Hz).
-        order: Ordem do filtro (padrão: 5).
-    
-    Returns:
-        Áudio filtrado.
-    """
+    """Aplica filtro pra manter so as frequencias de voz/tosse (100Hz a 4000Hz)."""
     try:
         b, a = butter_bandpass(lowcut, highcut, sr, order)
         filtered_audio = filtfilt(b, a, audio)
@@ -177,24 +132,16 @@ def apply_bandpass_filter(
 
 
 def normalize_amplitude(audio: np.ndarray) -> np.ndarray:
-    """
-    Normaliza a amplitude do áudio para o intervalo [-1, 1].
-    
-    Args:
-        audio: Sinal de áudio como array NumPy.
-    
-    Returns:
-        Áudio com amplitude normalizada.
-    """
+    """Normaliza o volume pra ficar entre -1 e 1."""
     max_val = np.max(np.abs(audio))
     if max_val > 0:
         return audio / max_val
     return audio
 
 
-# =============================================================================
-# FUNÇÕES DE EXTRAÇÃO DE FEATURES
-# =============================================================================
+# -----------------------------------------------------------------------------
+# EXTRACAO DE FEATURES (ESPECTROGRAMA)
+# -----------------------------------------------------------------------------
 
 def extract_log_mel_spectrogram(
     audio: np.ndarray,
@@ -203,22 +150,8 @@ def extract_log_mel_spectrogram(
     n_fft: int = AudioConfig.N_FFT,
     hop_length: int = AudioConfig.HOP_LENGTH
 ) -> np.ndarray:
-    """
-    Extrai Log-Mel Spectrogram do áudio.
-    
-    Esta é a feature principal para treinar MobileNetV2 ou outras CNNs.
-    
-    Args:
-        audio: Sinal de áudio como array NumPy.
-        sr: Sample rate do áudio.
-        n_mels: Número de bandas Mel (padrão: 128).
-        n_fft: Tamanho da FFT (padrão: 2048).
-        hop_length: Hop length (padrão: 512).
-    
-    Returns:
-        Log-Mel Spectrogram como array 2D (n_mels x frames).
-    """
-    # Calcular Mel Spectrogram
+    """Transforma o audio em espectrograma (a 'imagem' do som)."""
+    # Mel Spectrogram
     mel_spec = librosa.feature.melspectrogram(
         y=audio,
         sr=sr,
@@ -240,15 +173,7 @@ def save_spectrogram_image(
     sr: int = AudioConfig.TARGET_SAMPLE_RATE,
     hop_length: int = AudioConfig.HOP_LENGTH
 ) -> None:
-    """
-    Salva o espectrograma como uma imagem PNG.
-    
-    Args:
-        spectrogram: Log-Mel Spectrogram como array 2D.
-        output_path: Caminho para salvar a imagem.
-        sr: Sample rate.
-        hop_length: Hop length usado na extração.
-    """
+    """Salva o espectrograma como imagem PNG."""
     plt.figure(figsize=(10, 4))
     librosa.display.specshow(
         spectrogram,
@@ -265,13 +190,13 @@ def save_spectrogram_image(
     plt.close()
 
 
-# =============================================================================
-# FUNÇÕES DE PROCESSAMENTO EM LOTE
-# =============================================================================
+# -----------------------------------------------------------------------------
+# PROCESSAMENTO EM LOTE
+# -----------------------------------------------------------------------------
 
-# =============================================================================
-# CONFIGURAÇÃO DE CLASSES E BALANCEAMENTO
-# =============================================================================
+# -----------------------------------------------------------------------------
+# MAPEAMENTO DE CLASSES
+# -----------------------------------------------------------------------------
 
 # Mapeamento de pastas originais para nomes finais de classes
 CLASS_MAPPING = {
@@ -294,20 +219,7 @@ MAX_SAMPLES_PER_CLASS = {
 
 
 def discover_audio_files(input_path: str) -> Dict[str, List[str]]:
-    """
-    Descobre arquivos de áudio aplicando filtragem e balanceamento de classes.
-    
-    Implementa:
-    - Filtragem: Apenas classes em TARGET_CLASSES são carregadas
-    - Renomeação: COPD → Bronchitis, Healthy → Normal
-    - Undersampling: Limita amostras conforme MAX_SAMPLES_PER_CLASS
-    
-    Args:
-        input_path: Caminho para a pasta raiz do dataset.
-    
-    Returns:
-        Dicionário {nome_classe_final: [lista_de_caminhos]}.
-    """
+    """Descobre os arquivos de audio em cada pasta e aplica o mapeamento de classes."""
     import random
     random.seed(AudioConfig.RANDOM_SEED)  # Reprodutibilidade
     
@@ -375,17 +287,7 @@ def discover_audio_files(input_path: str) -> Dict[str, List[str]]:
 
 
 def process_single_audio(file_path: str) -> Optional[np.ndarray]:
-    """
-    Processa um único arquivo de áudio: carrega, filtra e extrai features.
-    
-    Inclui tratamento robusto de erros para pular arquivos corrompidos.
-    
-    Args:
-        file_path: Caminho para o arquivo de áudio.
-    
-    Returns:
-        Log-Mel Spectrogram ou None se falhar.
-    """
+    """Processa um arquivo: carrega, filtra e transforma em espectrograma."""
     try:
         # 1. Carregar e converter para mono/16kHz
         audio, sr = load_audio(file_path)
@@ -412,15 +314,7 @@ def process_single_audio(file_path: str) -> Optional[np.ndarray]:
 
 
 def process_dataset(audio_files: Dict[str, List[str]]) -> Tuple[np.ndarray, np.ndarray, List[str]]:
-    """
-    Processa todos os arquivos de áudio do dataset.
-    
-    Args:
-        audio_files: Dicionário {classe: [arquivos]}.
-    
-    Returns:
-        Tuple (X: features, y: labels numéricos, class_names: nomes das classes).
-    """
+    """Processa todos os arquivos e retorna os espectrogramas prontos."""
     spectrograms = []
     labels = []
     class_names = sorted(audio_files.keys())
@@ -456,9 +350,9 @@ def process_dataset(audio_files: Dict[str, List[str]]) -> Tuple[np.ndarray, np.n
     return X, y, class_names
 
 
-# =============================================================================
-# FUNÇÕES DE DIVISÃO E SALVAMENTO
-# =============================================================================
+# -----------------------------------------------------------------------------
+# DIVISAO E SALVAMENTO
+# -----------------------------------------------------------------------------
 
 def split_dataset(
     X: np.ndarray,
@@ -468,21 +362,8 @@ def split_dataset(
     test_ratio: float = AudioConfig.TEST_RATIO,
     random_seed: int = AudioConfig.RANDOM_SEED
 ) -> Dict[str, Tuple[np.ndarray, np.ndarray]]:
-    """
-    Divide o dataset em conjuntos de treino, validação e teste.
-    
-    Args:
-        X: Features (espectrogramas).
-        y: Labels.
-        train_ratio: Proporção para treino (padrão: 0.70).
-        val_ratio: Proporção para validação (padrão: 0.15).
-        test_ratio: Proporção para teste (padrão: 0.15).
-        random_seed: Seed para reprodutibilidade.
-    
-    Returns:
-        Dicionário com dados divididos.
-    """
-    # Primeira divisão: Treino vs (Validação + Teste)
+    """Divide em treino (70%), validacao (15%) e teste (15%)."""
+    # Primeira divisao
     X_train, X_temp, y_train, y_temp = train_test_split(
         X, y,
         test_size=(val_ratio + test_ratio),
@@ -567,15 +448,7 @@ def save_spectrogram_images(
     output_path: str,
     max_images: int = 10
 ) -> None:
-    """
-    Salva alguns espectrogramas como imagens para visualização.
-    
-    Args:
-        splits: Dicionário com dados divididos.
-        class_names: Lista com nomes das classes.
-        output_path: Caminho para pasta de saída.
-        max_images: Número máximo de imagens por classe.
-    """
+    """Salva algumas imagens de exemplo pra ver como ficaram."""
     output_path = Path(output_path) / "spectrograms_preview"
     output_path.mkdir(parents=True, exist_ok=True)
     
@@ -595,9 +468,9 @@ def save_spectrogram_images(
         print(f"[IMAGENS] Classe '{class_name}': {len(indices)} espectrogramas salvos")
 
 
-# =============================================================================
-# FUNÇÃO PRINCIPAL
-# =============================================================================
+# -----------------------------------------------------------------------------
+# FUNCAO PRINCIPAL
+# -----------------------------------------------------------------------------
 
 def preprocess_dataset(
     input_path: str,
@@ -605,33 +478,14 @@ def preprocess_dataset(
     save_images: bool = True
 ) -> Dict[str, any]:
     """
-    Função principal para pré-processar todo o dataset de áudio.
-    
-    Executa todas as etapas:
-    1. Descoberta de arquivos de áudio organizados por classe
-    2. Processamento (mono, 16kHz, 5s, filtro bandpass)
-    3. Extração de Log-Mel Spectrograms
-    4. Divisão em treino/validação/teste
-    5. Salvamento em formato NumPy
-    
-    Args:
-        input_path: Caminho para pasta com dados brutos (organizados por classe).
-        output_path: Caminho para salvar dados processados.
-        save_images: Se True, salva algumas imagens de espectrogramas para visualização.
-    
-    Returns:
-        Dicionário com informações do processamento.
-    
-    Exemplo:
-        >>> result = preprocess_dataset("./data", "./processed_data")
-        >>> print(result['class_names'])
-        ['bronchitis', 'normal', 'pneumonia']
+    Faz todo o preprocessamento: carrega audios, filtra, gera espectrogramas, 
+    divide em treino/validacao/teste e salva como .npy
     """
     print("=" * 60)
-    print("FASE 1: PRÉ-PROCESSAMENTO DE DADOS DE ÁUDIO")
+    print("PREPROCESSAMENTO DE AUDIO")
     print("=" * 60)
     print(f"\n[CONFIG] Sample Rate: {AudioConfig.TARGET_SAMPLE_RATE} Hz")
-    print(f"[CONFIG] Duração: {AudioConfig.TARGET_DURATION} segundos")
+    print(f"[CONFIG] Duracao: {AudioConfig.TARGET_DURATION} segundos")
     print(f"[CONFIG] Filtro: {AudioConfig.LOW_FREQ}Hz - {AudioConfig.HIGH_FREQ}Hz")
     print(f"[CONFIG] Mel Bands: {AudioConfig.N_MELS}")
     print(f"[CONFIG] FFT Size: {AudioConfig.N_FFT}")
