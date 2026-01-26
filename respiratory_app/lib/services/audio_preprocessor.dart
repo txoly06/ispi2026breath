@@ -98,84 +98,74 @@ class AudioPreprocessor {
     // Ler Sample Rate do header (bytes 24-27, little endian)
     final sampleRate = bytes[24] | (bytes[25] << 8) | (bytes[26] << 16) | (bytes[27] << 24);
     if (sampleRate != AppConstants.sampleRate) {
-      // Nota: Implementar resample complexo em Dart é inviável sem libs pesadas.
-      // O AudioService já grava em 16kHz, então assumimos que está correto.
-      print('[AudioPreprocessor] AVISO: Sample rate original $sampleRate Hz difere de ${AppConstants.sampleRate} Hz');
+      // Deveria ser 16kHz mas as vezes vem diferente
+      print('[AudioPreprocessor] Sample rate: $sampleRate Hz');
     }
 
-    final dataOffset = 44; // Assumindo PCM canônico (sem metadata extra)
+    final dataOffset = 44; // Header WAV tem 44 bytes
     final samples = <double>[];
     
-    // Converter Int16 bytes -> Float32 [-1.0, 1.0]
+    // Converte os bytes pra numeros entre -1 e 1
     for (int i = dataOffset; i < bytes.length - 1; i += 2) {
       int sample = bytes[i] | (bytes[i + 1] << 8);
-      if (sample >= 32768) sample -= 65536; // Signed 16-bit conversion
+      if (sample >= 32768) sample -= 65536;
       samples.add(sample / 32768.0);
     }
     
     return samples;
   }
 
+  // Ajusta o audio pra ter o tamanho certo (corta ou preenche com zeros)
   List<double> _normalizeDuration(List<double> audio, int targetLength) {
     if (audio.length == targetLength) return audio;
     
     if (audio.length > targetLength) {
-      // Crop (pegar o início, ou centro? Librosa load corta o final se duração > target)
-      // Vamos cortar o excesso para garantir 5s exatos.
+      // Muito longo, corta
       return audio.sublist(0, targetLength);
     } else {
-      // Padding (zeros no final ou distribuído?)
-      // Librosa geralmente faz reflect padding ou constant. Vamos usar zeros (Constant Pad).
-      // Padding à direita para completar.
+      // Muito curto, preenche com silencio
       final padding = List.filled(targetLength - audio.length, 0.0);
       return [...audio, ...padding];
     }
   }
 
-  // ===========================================================================
-  // LÓGICA DSP (STFT, MEL, LOG-DB)
-  // ===========================================================================
+  // ---------------------------------------------------------------------------
+  // PROCESSAMENTO DO SOM (FFT, Mel, dB)
+  // ---------------------------------------------------------------------------
 
-  /// STFT com 'Center Padding' para imitar Librosa
-  /// Retorna: List[NumFrames][NumBins] (Magnitudes)
+  // Calcula a FFT do audio em pedacos (frames)
   List<List<double>> _computeSTFT(List<double> audio) {
     final nFft = AppConstants.nFft;
     final hopLength = AppConstants.hopLength;
     
-    // 1. Center Padding (Reflect padding é padrão librosa, mas Constant(0) é aceitável)
-    // Pad com n_fft // 2 em cada lado
+    // Adiciona zeros nas pontas (mesmo que o Librosa faz)
     final padAmount = nFft ~/ 2;
     final paddedAudio = [
       ...List.filled(padAmount, 0.0),
       ...audio,
       ...List.filled(padAmount, 0.0)
-    ]; // Tamanho total aprox: 80000 + 2048 = 82048
+    ];
     
-    // 2. Calcular número de frames
-    // N_frames = 1 + (N_points - N_fft) / Hop_length
+    // Calcula quantos pedacos vao ter
     final numFrames = 1 + (paddedAudio.length - nFft) ~/ hopLength;
-    // Para 80000 samples, pad=1024 cada lado -> 82048 total
-    // (82048 - 2048) / 512 + 1 = 80000 / 512 + 1 = 156.25 -> 157 frames! (MATCH EXATO)
     
     List<List<double>> magnitudes = [];
     
     for (int i = 0; i < numFrames; i++) {
       int start = i * hopLength;
       
-      // Extrair janela
+      // Pega um pedaco e multiplica pela janela
       List<double> frame = List.filled(nFft, 0.0);
       for (int j = 0; j < nFft; j++) {
         if (start + j < paddedAudio.length) {
           frame[j] = paddedAudio[start + j] * _hannWindowCache[j];
-          // Multiplicação pela janela de Hann
         }
       }
       
-      // FFT
+      // Roda a FFT
       final stftComplex = _fft.realFft(frame);
       
-      // Calcular Magnitude |z| (descartar fase) e manter apenas parte positiva (n_fft/2 + 1)
-      // fftea retorna tamanho n_fft. Parte positiva é metade.
+      // Pega so a magnitude (ignora a fase)
       List<double> magFrame = [];
       int numBins = nFft ~/ 2 + 1;
       
@@ -191,53 +181,34 @@ class AudioPreprocessor {
     return magnitudes;
   }
 
-  /// Aplica o Mel Filterbank às magnitudes da STFT
-  /// Input: [NumFrames][1025]
-  /// Output: [128][NumFrames] (Observe a transposição!)
+  // Aplica os 128 filtros Mel no resultado da FFT
   List<List<double>> _applyMelFilterbank(List<List<double>> stftMag) {
+    final nMels = AppConstants.nMels;
+    final numFrames = stftMag.length;
     final nMels = AppConstants.nMels; // 128
     final numFrames = stftMag.length; // 157
     
-    // Inicializar matriz resultante [128 x 157]
+    // Matriz de saida
     List<List<double>> melSpec = List.generate(nMels, (_) => List.filled(numFrames, 0.0));
     
+    // Multiplica cada frame pelos filtros
     for (int frameIdx = 0; frameIdx < numFrames; frameIdx++) {
-      // Para cada frame de áudio...
-      final magSpectrum = stftMag[frameIdx]; // vetor de 1025 bins
+      final magSpectrum = stftMag[frameIdx];
       
-      // Multiplicar pelo Filterbank [128 x 1025] -> Dot Product
       for (int melIdx = 0; melIdx < nMels; melIdx++) {
         double energy = 0.0;
         final filterRow = _melFilterbank[melIdx];
         
-        // Otimização: filters são esparsos (muitos zeros).
-        // Mas aqui faremos loop simples para segurança.
         for (int k = 0; k < filterRow.length; k++) {
           if (filterRow[k] > 0) {
-            energy += filterRow[k] * magSpectrum[k]; // Magnitude ou Power? Librosa usa Power (mag^2) por padrão no melspectrogram
-            // Se o modelo foi treinado com melspectrogram(S=mag), usamos mag. Se S=None e y=audio, ele calcula power.
-            // O `audio_preprocessing.py` original usava librosa.feature.melspectrogram.
-            // Default do librosa é power=2.0 (Energy). Mudar se necessário.
-            // VAMOS USAR POWER PARA FICAR IGUAL AO DEFAULT.
-            // Ops, stftMag já é magnitude. Para Power, elevamos ao quadrado.
+            energy += filterRow[k] * magSpectrum[k];
           }
         }
-        
-        // NOTA: Se usarmos Power Spectrogram, : energy += filter * mag^2
-        // Se usarmos Magnitude Spectrogram: energy += filter * mag
-        // O código python original usava librosa.feature.melspectrogram(y=y...). Default power=2.
-        // Vamos elevar ao quadrado a magnitude antes de multiplicar? 
-        // Ou assumir que o filterbank já espera power. Librosa apply filter on power spectrum.
-        // Então idealmente: Magnitude^2
-        
-        // CORREÇÃO: Vamos usar Magnitude^2 (Power)
-         melSpec[melIdx][frameIdx] = energy; // Espera-se que computedSTFT retorne Power ou convertemos no loop?
-         // Como computedSTFT retorna Magnitude, faremos ao quadrado aqui?
-         // Vamos ajustar loop acima:
+        melSpec[melIdx][frameIdx] = energy;
       }
     }
     
-    // Refined Loop for Power Spectrogram:
+    // Faz de novo usando magnitude ao quadrado (Power)
     for (int frameIdx = 0; frameIdx < numFrames; frameIdx++) {
         final magSpectrum = stftMag[frameIdx];
         
@@ -246,7 +217,6 @@ class AudioPreprocessor {
             final filterRow = _melFilterbank[melIdx];
             for(int k=0; k < filterRow.length; k++) {
                 if (filterRow[k] > 0) {
-                    // Power = Magnitude^2
                     dotProd += filterRow[k] * (magSpectrum[k] * magSpectrum[k]);
                 }
             }
@@ -257,13 +227,13 @@ class AudioPreprocessor {
     return melSpec;
   }
 
-  /// Converte para dB (Log10)
-  /// Equivalente a librosa.power_to_db
+  // Converte pra decibeis (escala mais facil de visualizar)
   List<List<double>> _powerToDb(List<List<double>> melSpec) {
     double topDb = 80.0;
-    double ref = 1.0; // max value or 1.0 depending on implementation. Let's use dynamic max ref.
+    double topDb = 80.0;
+    double ref = 1.0;
     
-    // 1. Encontrar max global para referência (ref=np.max)
+    // Acha o valor maximo pra usar como referencia
     double maxVal = 0.0;
     for (var row in melSpec) {
       for (var val in row) {
@@ -272,7 +242,7 @@ class AudioPreprocessor {
     }
     ref = maxVal > 0 ? maxVal : 1.0;
     
-    // 2. Log e Clip
+    // Converte cada valor pra dB
     List<List<double>> dbSpec = [];
     for (var row in melSpec) {
       List<double> dbRow = [];
@@ -297,17 +267,15 @@ class AudioPreprocessor {
     return dbSpec;
   }
 
-  /// Gera matriz de filtros Mel (Triangulares)
+  // Cria os 128 filtros triangulares na escala Mel
   List<List<double>> _createMelFilterbank(int n_mels, int n_fft, int sr) {
     final fMin = 0.0;
     final fMax = sr / 2.0;
     final nMels = n_mels;
     
-    // Frequencies of FFT bins
-    // fftFreqs = linspace(0, sr/2, n_fft/2 + 1)
     int nFreqs = n_fft ~/ 2 + 1;
     
-    // Mel points
+    // Funcoes de conversao Hz <-> Mel
     double hzToMel(double f) => 2595.0 * math.log(1.0 + f / 700.0) / math.ln10;
     double melToHz(double m) => 700.0 * (math.pow(10.0, m / 2595.0) - 1.0);
     
@@ -321,7 +289,7 @@ class AudioPreprocessor {
         melPoints.add(melToHz(minMel + i * step));
     }
     
-    // Center frequencies in FFT bins
+    // Acha onde cada filtro fica nos bins da FFT
     List<int> binPoints = melPoints.map((hz) => ((n_fft + 1) * hz / sr).floor()).toList();
     
     List<List<double>> filters = List.generate(nMels, (_) => List.filled(nFreqs, 0.0));
@@ -339,12 +307,8 @@ class AudioPreprocessor {
         }
     }
     
-    // Slaney normalization (librosa default=True for 'slaney' norm, but 'htk' usually False)
-    // AudioPreprocessing.py used default 'librosa' which is 'slaney'.
-    // Slaney norm: divide by width of mel band (area normalization)
+    // Normaliza os filtros (igual ao Librosa)
     for (int i = 0; i < nMels; i++) {
-        // width = melPoints[i+2] - melPoints[i] ? No, in Hz
-        // Librosa: enorm = 2.0 / (mel_f[i+2] - mel_f[i])
         double enorm = 2.0 / (melPoints[i+2] - melPoints[i]);
         for(int k=0; k < nFreqs; k++) {
             filters[i][k] *= enorm;

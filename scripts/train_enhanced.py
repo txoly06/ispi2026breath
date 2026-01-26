@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
 """
-=============================================================================
-TREINAMENTO APRIMORADO - VERSÃO 2.0
-=============================================================================
+Script de treinamento do modelo de deteccao de doencas respiratorias.
+Usa Focal Loss e class weights pra lidar com o desbalanceamento do dataset.
 
-Melhorias implementadas:
-1. Focal Loss - Foca em exemplos difíceis e classes minoritárias
-2. Class Weights Agressivos - Penaliza fortemente erros em Pneumonia/Normal
-3. Fine-tuning Profundo - Descongelamento gradual das camadas
-4. Data Augmentation Intensivo
-
-Autor: Projeto ISPI 2026
+Prof: isso aqui eh o coracao do projeto - treina a rede neural
 """
 
 import os
@@ -33,28 +26,22 @@ from tensorflow.keras.preprocessing.image import ImageDataGenerator
 
 from sklearn.metrics import classification_report, confusion_matrix
 
-# =============================================================================
-# FOCAL LOSS - PARA CLASSES DESBALANCEADAS
-# =============================================================================
+# -----------------------------------------------------------------------------
+# FOCAL LOSS - ajuda quando tem classes desbalanceadas
+# -----------------------------------------------------------------------------
 
 class FocalLoss(tf.keras.losses.Loss):
     """
-    Focal Loss para lidar com desbalanceamento de classes.
-    
-    Focal Loss = -alpha * (1 - p_t)^gamma * log(p_t)
-    
-    onde p_t é a probabilidade da classe correta.
-    gamma > 0 reduz a perda para exemplos bem classificados, focando nos difíceis.
-    alpha é o peso da classe.
+    Funcao de perda que foca nos exemplos dificeis.
+    Quanto mais o modelo erra, mais ele aprende com aquele exemplo.
     """
     
     def __init__(self, gamma=2.0, alpha=None, num_classes=3, **kwargs):
         super().__init__(**kwargs)
         self.gamma = gamma
         self.num_classes = num_classes
-        # Alpha: peso por classe (índice 0=Bronchitis, 1=Normal, 2=Pneumonia)
+        # Peso de cada classe - Pneumonia pesa mais pq tem menos dados
         if alpha is None:
-            # Pesos inversamente proporcionais à frequência
             self.alpha = tf.constant([0.1, 0.35, 0.55], dtype=tf.float32)
         else:
             self.alpha = tf.constant(alpha, dtype=tf.float32)
@@ -83,9 +70,9 @@ class FocalLoss(tf.keras.losses.Loss):
         return tf.reduce_mean(tf.reduce_sum(focal_loss, axis=-1))
 
 
-# =============================================================================
-# CONFIGURAÇÕES APRIMORADAS
-# =============================================================================
+# -----------------------------------------------------------------------------
+# CONFIGURACOES
+# -----------------------------------------------------------------------------
 
 class EnhancedConfig:
     DATA_PATH = "./processed_data"
@@ -114,9 +101,9 @@ np.random.seed(EnhancedConfig.RANDOM_SEED)
 tf.random.set_seed(EnhancedConfig.RANDOM_SEED)
 
 
-# =============================================================================
-# CARREGAMENTO DE DADOS
-# =============================================================================
+# -----------------------------------------------------------------------------
+# CARREGAR DADOS
+# -----------------------------------------------------------------------------
 
 def load_data(data_path: str) -> Dict[str, np.ndarray]:
     data_path = Path(data_path)
@@ -145,7 +132,7 @@ def load_data(data_path: str) -> Dict[str, np.ndarray]:
 
 
 def prepare_data(X: np.ndarray) -> np.ndarray:
-    """Prepara dados para MobileNetV2 (3 canais, normalizado [-1, 1])."""
+    """Prepara os dados pro modelo (3 canais e normalizado)."""
     if X.shape[-1] == 1:
         X = np.repeat(X, 3, axis=-1)
     
@@ -158,9 +145,9 @@ def prepare_data(X: np.ndarray) -> np.ndarray:
 
 
 def create_augmented_generators(X_train, y_train, X_val, y_val, batch_size):
-    """Data augmentation intensivo para combater desbalanceamento."""
+    """Gera variacoes dos dados pra ajudar o modelo a generalizar."""
     
-    # Augmentation agressivo para treino
+    # Rotacoes, deslocamentos, zoom - simula variacoes naturais
     train_datagen = ImageDataGenerator(
         rotation_range=10,
         width_shift_range=0.15,
@@ -178,12 +165,12 @@ def create_augmented_generators(X_train, y_train, X_val, y_val, batch_size):
     return train_gen, val_gen
 
 
-# =============================================================================
-# CONSTRUÇÃO DO MODELO
-# =============================================================================
+# -----------------------------------------------------------------------------
+# MODELO
+# -----------------------------------------------------------------------------
 
 def build_enhanced_model(input_shape, num_classes, dropout_rate=0.5):
-    """Modelo com arquitetura aprimorada."""
+    """Monta o modelo usando MobileNetV2 como base."""
     
     print("[MODEL] Carregando MobileNetV2 pré-treinada...")
     
@@ -193,15 +180,13 @@ def build_enhanced_model(input_shape, num_classes, dropout_rate=0.5):
         weights='imagenet'
     )
     
-    # FASE 1: Congelar tudo
+    # Comeca com a base congelada
     base_model.trainable = False
     
     inputs = keras.Input(shape=input_shape)
-    
-    # Base
     x = base_model(inputs, training=False)
     
-    # Head customizado mais robusto
+    # Camadas extras pra classificacao
     x = layers.GlobalAveragePooling2D()(x)
     
     x = layers.Dense(512, activation='relu', kernel_regularizer=keras.regularizers.l2(0.01))(x)
@@ -223,7 +208,7 @@ def build_enhanced_model(input_shape, num_classes, dropout_rate=0.5):
 
 
 def compile_with_focal_loss(model, learning_rate):
-    """Compila modelo com Focal Loss."""
+    """Configura o modelo com Focal Loss."""
     
     model.compile(
         optimizer=optimizers.Adam(learning_rate=learning_rate),
@@ -236,7 +221,7 @@ def compile_with_focal_loss(model, learning_rate):
 
 
 def unfreeze_model(model, base_model, num_layers):
-    """Descongela últimas N camadas para fine-tuning."""
+    """Libera as ultimas N camadas pra treinar junto."""
     
     base_model.trainable = True
     
@@ -248,12 +233,12 @@ def unfreeze_model(model, base_model, num_layers):
     print(f"[FINE-TUNING] {trainable_count} camadas descongeladas para fine-tuning")
 
 
-# =============================================================================
+# -----------------------------------------------------------------------------
 # TREINAMENTO
-# =============================================================================
+# -----------------------------------------------------------------------------
 
 def get_class_weights(y_train, class_names):
-    """Calcula class weights agressivos."""
+    """Calcula quanto cada classe deve pesar no treino."""
     
     unique, counts = np.unique(y_train, return_counts=True)
     total = len(y_train)
@@ -282,7 +267,7 @@ def get_class_weights(y_train, class_names):
 
 def train_two_phase(model, base_model, train_gen, val_gen, 
                     steps_per_epoch, val_steps, class_weights, model_path):
-    """Treinamento em 2 fases: base congelada, depois fine-tuning."""
+    """Treina em 2 fases - primeiro com base congelada, depois faz fine-tuning."""
     
     model_path = Path(model_path)
     model_path.mkdir(parents=True, exist_ok=True)
