@@ -1,30 +1,12 @@
 #!/usr/bin/env python3
 """
-=============================================================================
-FASE 2: TREINAMENTO DO MODELO DE DETECÇÃO DE DOENÇAS RESPIRATÓRIAS
-=============================================================================
+Script de treinamento do modelo de IA.
+Usa MobileNetV2 com transfer learning pra classificar sons respiratorios.
 
-Script para treinar uma rede neural baseada em MobileNetV2 (Transfer Learning)
-para classificar sons respiratórios em: Normal, Pneumonia, Bronchitis.
-
-Autor: Projeto Escolar ISPI 2026
-Versão: 1.0.0
-
-INSTALAÇÃO DE DEPENDÊNCIAS:
-----------------------------
-pip install tensorflow numpy scikit-learn matplotlib seaborn
-
-USO:
-----
-python train_model.py
-
-SAÍDAS:
---------
-- models/best_model.keras       (Modelo treinado)
-- models/model.tflite           (Modelo para mobile)
-- models/labels.txt             (Nomes das classes)
-- training_history.png          (Gráficos de treino)
-- confusion_matrix.png          (Matriz de confusão)
+Saidas:
+- models/best_model.keras (modelo treinado)
+- models/model.tflite (modelo pro celular)
+- models/labels.txt (classes)
 """
 
 import os
@@ -49,12 +31,12 @@ from tensorflow.keras.preprocessing.image import ImageDataGenerator
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.utils import class_weight
 
-# =============================================================================
-# CONFIGURAÇÕES
-# =============================================================================
+# -----------------------------------------------------------------------------
+# CONFIGS
+# -----------------------------------------------------------------------------
 
 class TrainingConfig:
-    """Configurações centralizadas para treinamento."""
+    """Parametros do treinamento."""
     
     # Caminhos
     DATA_PATH: str = "./processed_data"
@@ -84,20 +66,13 @@ np.random.seed(TrainingConfig.RANDOM_SEED)
 tf.random.set_seed(TrainingConfig.RANDOM_SEED)
 
 
-# =============================================================================
-# CARREGAMENTO DE DADOS
-# =============================================================================
+# -----------------------------------------------------------------------------
+# CARREGAR DADOS
+# -----------------------------------------------------------------------------
 
 def load_data(data_path: str) -> Dict[str, np.ndarray]:
-    """
-    Carrega os dados pré-processados salvos em formato NumPy.
-    
-    Args:
-        data_path: Caminho para a pasta com os arquivos .npy
-    
-    Returns:
-        Dicionário com X_train, y_train, X_val, y_val, X_test, y_test, class_names
-    """
+    """Carrega os espectrogramas que ja foram processados."""
+
     data_path = Path(data_path)
     
     print("[INFO] Carregando dados pré-processados...")
@@ -159,30 +134,15 @@ def preprocess_for_mobilenet(X: np.ndarray) -> np.ndarray:
     return X_normalized.astype(np.float32)
 
 
-# =============================================================================
+# -----------------------------------------------------------------------------
 # DATA AUGMENTATION
-# =============================================================================
+# -----------------------------------------------------------------------------
 
 def create_data_generators(X_train: np.ndarray, y_train: np.ndarray,
                            X_val: np.ndarray, y_val: np.ndarray,
                            batch_size: int) -> Tuple:
-    """
-    Cria geradores de dados com Data Augmentation para treino.
-    
-    Augmentações aplicadas (conservadoras para espectrogramas):
-    - Zoom: ±10%
-    - Shift horizontal: ±10% (simula variação temporal)
-    - Shift vertical: ±5% (simula variação de frequência)
-    - Não usamos flip horizontal (inverteria o eixo temporal)
-    
-    Args:
-        X_train, y_train: Dados de treino
-        X_val, y_val: Dados de validação
-        batch_size: Tamanho do batch
-    
-    Returns:
-        Tuple (train_generator, val_generator, steps_per_epoch, validation_steps)
-    """
+    """Cria variacoes dos dados pra melhorar o treino."""
+
     # Gerador de treino COM augmentation
     train_datagen = ImageDataGenerator(
         zoom_range=0.1,           # Zoom ±10%
@@ -224,30 +184,15 @@ def create_data_generators(X_train: np.ndarray, y_train: np.ndarray,
     return train_generator, val_generator, steps_per_epoch, validation_steps
 
 
-# =============================================================================
-# CONSTRUÇÃO DO MODELO
-# =============================================================================
+# -----------------------------------------------------------------------------
+# MODELO
+# -----------------------------------------------------------------------------
 
 def build_model(input_shape: Tuple[int, int, int], 
                 num_classes: int,
                 dropout_rate: float = 0.4) -> keras.Model:
-    """
-    Constrói modelo baseado em MobileNetV2 com Transfer Learning.
-    
-    Arquitetura:
-    1. MobileNetV2 (pré-treinada, sem top layers, congelada inicialmente)
-    2. Global Average Pooling
-    3. Dense layers com Dropout
-    4. Softmax output
-    
-    Args:
-        input_shape: Shape da entrada (H, W, C)
-        num_classes: Número de classes de saída
-        dropout_rate: Taxa de dropout
-    
-    Returns:
-        Modelo Keras compilado
-    """
+    """Monta o modelo usando MobileNetV2 como base."""
+
     print("[INFO] Construindo modelo MobileNetV2...")
     print(f"  - Input shape: {input_shape}")
     print(f"  - Classes: {num_classes}")
@@ -301,9 +246,9 @@ def build_model(input_shape: Tuple[int, int, int],
     return model
 
 
-# =============================================================================
+# -----------------------------------------------------------------------------
 # TREINAMENTO
-# =============================================================================
+# -----------------------------------------------------------------------------
 
 def train_model(model: keras.Model,
                 train_gen, val_gen,
@@ -312,19 +257,8 @@ def train_model(model: keras.Model,
                 epochs: int,
                 model_path: str,
                 class_weights_dict: Dict[int, float] = None) -> keras.callbacks.History:
-    """
-    Treina o modelo com callbacks de EarlyStopping e ModelCheckpoint.
-    
-    Args:
-        model: Modelo Keras
-        train_gen, val_gen: Geradores de dados
-        steps_per_epoch, validation_steps: Steps por época
-        epochs: Número máximo de épocas
-        model_path: Caminho para salvar o modelo
-    
-    Returns:
-        Histórico de treinamento
-    """
+    """Treina o modelo e salva o melhor."""
+
     model_path = Path(model_path)
     model_path.mkdir(parents=True, exist_ok=True)
     

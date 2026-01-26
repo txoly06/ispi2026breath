@@ -1,3 +1,8 @@
+#!/usr/bin/env python3
+"""
+Gera a curva ROC (grafico que mostra a qualidade do modelo).
+Carrega o modelo treinado e calcula as metricas no conjunto de teste.
+"""
 
 import os
 import numpy as np
@@ -9,13 +14,13 @@ from sklearn.preprocessing import label_binarize
 from itertools import cycle
 from pathlib import Path
 
-# Configuração
+# Caminhos
 DATA_PATH = Path("./processed_data")
 MODEL_PATH = Path("./models/best_model_v2.keras")
 OUTPUT_PATH = Path("./outputs/graphs")
 OUTPUT_PATH.mkdir(parents=True, exist_ok=True)
 
-# Focal Loss (Necessário para carregar o modelo)
+# Precisa definir a Focal Loss pra carregar o modelo
 class FocalLoss(tf.keras.losses.Loss):
     def __init__(self, gamma=2.0, alpha=None, num_classes=3, **kwargs):
         super().__init__(**kwargs)
@@ -47,10 +52,11 @@ class FocalLoss(tf.keras.losses.Loss):
         return config
 
 def load_data():
+    """Carrega os dados de teste."""
     X_test = np.load(DATA_PATH / "X_test.npy")
     y_test = np.load(DATA_PATH / "y_test.npy")
     
-    # Preprocessamento (igual ao treino)
+    # Mesma normalizacao do treino
     if X_test.shape[-1] == 1:
         X_test = np.repeat(X_test, 3, axis=-1)
     
@@ -61,23 +67,24 @@ def load_data():
     return X_test, y_test
 
 def plot_multiclass_roc(y_test, y_score, n_classes, class_names):
-    # Binarizar labels
+    """Plota a curva ROC pra cada classe."""
+    # Transforma labels em one-hot
     y_test_bin = label_binarize(y_test, classes=[0, 1, 2])
     
     fpr = dict()
     tpr = dict()
     roc_auc = dict()
     
-    # Calcular ROC para cada classe
+    # Calcula ROC pra cada classe
     for i in range(n_classes):
         fpr[i], tpr[i], _ = roc_curve(y_test_bin[:, i], y_score[:, i])
         roc_auc[i] = auc(fpr[i], tpr[i])
 
-    # Calcular micro-average ROC
+    # Micro-average
     fpr["micro"], tpr["micro"], _ = roc_curve(y_test_bin.ravel(), y_score.ravel())
     roc_auc["micro"] = auc(fpr["micro"], tpr["micro"])
 
-    # Plot
+    # Monta o grafico
     plt.figure(figsize=(10, 8))
     lw = 2
     
@@ -97,20 +104,20 @@ def plot_multiclass_roc(y_test, y_score, n_classes, class_names):
     
     output_file = OUTPUT_PATH / 'roc_curve.png'
     plt.savefig(output_file, dpi=300)
-    print(f"[SUCESSO] Curva ROC salva em: {output_file}")
+    print(f"Curva ROC salva em: {output_file}")
 
 def main():
     print("Carregando dados...")
     X_test, y_test = load_data()
     
-    print(f"Carregando modelo de: {MODEL_PATH}")
+    print(f"Carregando modelo...")
     try:
         model = keras.models.load_model(MODEL_PATH, custom_objects={'FocalLoss': FocalLoss})
     except Exception as e:
-        print(f"Erro ao carregar modelo: {e}")
+        print(f"Erro: {e}")
         return
 
-    print("Gerando predições...")
+    print("Gerando predicoes...")
     y_score = model.predict(X_test)
     
     class_names = ['Bronchitis', 'Normal', 'Pneumonia']

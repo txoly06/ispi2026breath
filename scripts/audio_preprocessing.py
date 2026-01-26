@@ -1,42 +1,9 @@
 #!/usr/bin/env python3
 """
-=============================================================================
-FASE 1: PRÉ-PROCESSAMENTO DE DADOS DE ÁUDIO PARA DETECÇÃO DE DOENÇAS RESPIRATÓRIAS
-=============================================================================
+Script pra transformar os audios em espectrogramas.
+Le os arquivos .wav e salva como imagens que o modelo consegue entender.
 
-Script de pré-processamento para detecção de Pneumonia e Bronquite através do som da tosse.
-Desenvolvido para funcionar com o ICBHI Respiratory Sound Database ou datasets similares.
-
-Autor: Projeto Escolar ISPI 2026
-Versão: 1.0.0
-
-INSTALAÇÃO DE DEPENDÊNCIAS:
-----------------------------
-pip install numpy pandas librosa scikit-learn scipy matplotlib soundfile
-
-Ou usando requirements.txt:
-pip install -r requirements.txt
-
-ESTRUTURA ESPERADA DO DATASET:
-------------------------------
-data/
-├── pneumonia/
-│   ├── audio1.wav
-│   └── audio2.wav
-├── bronchitis/
-│   ├── audio1.wav
-│   └── audio2.wav
-└── normal/
-    ├── audio1.wav
-    └── audio2.wav
-
-USO:
-----
-python audio_preprocessing.py
-
-Ou como módulo:
-    from audio_preprocessing import preprocess_dataset
-    preprocess_dataset("./data", "./processed_data")
+Uso: python audio_preprocessing.py
 """
 
 import os
@@ -55,12 +22,12 @@ import matplotlib.pyplot as plt
 # Suprimir warnings desnecessários
 warnings.filterwarnings('ignore')
 
-# =============================================================================
-# CONFIGURAÇÕES GLOBAIS
-# =============================================================================
+# -----------------------------------------------------------------------------
+# CONFIGS
+# -----------------------------------------------------------------------------
 
 class AudioConfig:
-    """Configurações centralizadas para processamento de áudio."""
+    """Parametros do processamento."""
     
     # Parâmetros de padronização
     TARGET_SAMPLE_RATE: int = 16000  # 16 kHz
@@ -87,9 +54,9 @@ class AudioConfig:
     AUDIO_EXTENSIONS: Tuple[str, ...] = ('.wav', '.mp3', '.flac', '.ogg')
 
 
-# =============================================================================
-# FUNÇÕES DE CARREGAMENTO E PADRONIZAÇÃO
-# =============================================================================
+# -----------------------------------------------------------------------------
+# CARREGAR E PREPARAR AUDIO
+# -----------------------------------------------------------------------------
 
 def load_audio(file_path: str, target_sr: int = AudioConfig.TARGET_SAMPLE_RATE) -> Tuple[np.ndarray, int]:
     """

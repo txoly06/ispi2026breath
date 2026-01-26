@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """
-Script to organize ICBHI dataset files into folders by diagnosis.
-Reads diagnostic.md and copies files from ICBHI_final_database to data/{diagnosis}/
+Organiza os arquivos do dataset ICBHI em pastas por diagnostico.
+Le o diagnostic.md e copia os audios pra data/{diagnostico}/
 """
 
 import os
 import shutil
 from pathlib import Path
 
-# Paths
+# Caminhos
 BASE_DIR = Path("/Users/nurityoliveiira/DevProjects/Gemini Projets/ISPI ENG.CON./ISPI2026")
 DIAGNOSTIC_FILE = BASE_DIR / "diagnostic.md"
 SOURCE_DIR = BASE_DIR / "ICBHI_final_database"
 DATA_DIR = BASE_DIR / "data"
 
 def parse_diagnostic_file():
-    """Parse diagnostic.md and return a dict mapping patient_id -> diagnosis"""
+    """Le o arquivo de diagnostico e monta um dicionario paciente -> doenca."""
     patient_diagnosis = {}
     
     with open(DIAGNOSTIC_FILE, 'r') as f:
@@ -33,46 +33,40 @@ def parse_diagnostic_file():
     return patient_diagnosis
 
 def organize_files():
-    """Copy files from ICBHI_final_database to organized folders"""
+    """Copia os arquivos organizando por pasta de diagnostico."""
     patient_diagnosis = parse_diagnostic_file()
     
-    # Get all audio files (wav and txt)
+    # Pega todos os arquivos de audio
     source_files = list(SOURCE_DIR.glob("*.wav")) + list(SOURCE_DIR.glob("*.txt"))
-    
-    # Filter out non-audio files
     source_files = [f for f in source_files if f.name[0].isdigit()]
     
-    copied_count = 0
-    skipped_count = 0
+    copied = 0
+    skipped = 0
     
     for file_path in source_files:
-        # Extract patient ID from filename (first part before underscore)
+        # ID do paciente eh o comeco do nome do arquivo
         filename = file_path.name
         patient_id = filename.split('_')[0]
         
         if patient_id in patient_diagnosis:
             diagnosis = patient_diagnosis[patient_id]
             dest_folder = DATA_DIR / diagnosis
-            
-            # Create folder if doesn't exist
             dest_folder.mkdir(parents=True, exist_ok=True)
             
-            # Copy file
-            dest_path = dest_folder / filename
-            shutil.copy2(file_path, dest_path)
-            copied_count += 1
+            shutil.copy2(file_path, dest_folder / filename)
+            copied += 1
         else:
-            skipped_count += 1
+            skipped += 1
     
-    print(f"✅ Copied {copied_count} files")
-    print(f"⚠️  Skipped {skipped_count} files (no matching patient ID in diagnostic)")
+    print(f"Copiou {copied} arquivos")
+    print(f"Pulou {skipped} (sem diagnostico)")
     
-    # Print summary by folder
-    print("\n📊 Summary by diagnosis:")
+    # Resumo
+    print("\nResumo por pasta:")
     for folder in sorted(DATA_DIR.iterdir()):
         if folder.is_dir():
-            file_count = len(list(folder.glob("*")))
-            print(f"   {folder.name}: {file_count} files")
+            count = len(list(folder.glob("*")))
+            print(f"  {folder.name}: {count} arquivos")
 
 if __name__ == "__main__":
     organize_files()

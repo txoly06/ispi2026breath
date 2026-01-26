@@ -1,68 +1,58 @@
 #!/usr/bin/env python3
 """
-Script de Validação Cruzada: Compara output do Librosa (Python) com o AudioPreprocessor (Dart)
-Usa LIBROSA (mesma biblioteca do treinamento) para garantir consistência.
+Testa se o espectrograma do Python bate com o do Dart.
+Gera valores de referencia pra comparar.
 """
 import librosa
 import numpy as np
 
-# Usar um áudio de teste do dataset
+# Audio de teste
 TEST_AUDIO = "data/Bronchiolitis/216_1b1_Al_sc_Meditron.wav"
 
-# Carregar áudio (mesmos parâmetros do treino - AudioConfig)
+# Carrega audio em 16kHz, 5 segundos
 y, sr = librosa.load(TEST_AUDIO, sr=16000, duration=5.0)
 
-# Padding/Truncate para 5 segundos exatos (80000 samples)
+# Ajusta pra ter exatamente 80000 amostras
 target_len = 80000
 if len(y) < target_len:
     y = np.pad(y, (0, target_len - len(y)), mode='constant')
 else:
     y = y[:target_len]
 
-print(f"[Python/Librosa] Amostras de áudio: {len(y)}")
-print(f"[Python/Librosa] Primeiros 5 valores do áudio: {y[:5]}")
+print(f"Amostras: {len(y)}")
+print(f"Primeiros 5: {y[:5]}")
 
-# Gerar Mel Spectrogram (EXATAMENTE como no audio_preprocessing.py)
+# Gera o espectrograma (mesmos parametros do treino)
 spec = librosa.feature.melspectrogram(
     y=y, 
     sr=sr, 
-    n_mels=128,      # AudioConfig.N_MELS
-    n_fft=2048,      # AudioConfig.N_FFT
-    hop_length=512,  # AudioConfig.HOP_LENGTH
-    center=True      # Default do librosa
+    n_mels=128,
+    n_fft=2048,
+    hop_length=512,
+    center=True
 )
 
-print(f"\n[Python/Librosa] Shape do Mel Spectrogram (antes de dB): {spec.shape}")
+print(f"\nShape antes de converter pra dB: {spec.shape}")
 
-# Converter para dB (EXATAMENTE como no audio_preprocessing.py)
+# Converte pra decibeis
 spec_db = librosa.power_to_db(spec, ref=np.max)
 
-print(f"[Python/Librosa] Shape final: {spec_db.shape}")
-print(f"[Python/Librosa] Min: {spec_db.min():.4f}, Max: {spec_db.max():.4f}")
+print(f"Shape final: {spec_db.shape}")
+print(f"Min: {spec_db.min():.4f}, Max: {spec_db.max():.4f}")
 
-# VALORES DE REFERÊNCIA PARA COMPARAR COM DART
-print("\n" + "="*60)
-print("VALORES DE REFERÊNCIA (Comparar com Flutter/Dart)")
-print("="*60)
-print(f"\nPrimeiros 5 valores da linha 0 (mel bin 0):")
-print(spec_db[0, :5])
+# Valores pra comparar com o Dart
+print("\n" + "=" * 50)
+print("COMPARAR ESSES VALORES COM O DART")
+print("=" * 50)
+print(f"\nLinha 0: {spec_db[0, :5]}")
+print(f"Linha 64: {spec_db[64, :5]}")
+print(f"Linha 127: {spec_db[127, :5]}")
 
-print(f"\nPrimeiros 5 valores da linha 64 (mel bin 64):")
-print(spec_db[64, :5])
-
-print(f"\nPrimeiros 5 valores da linha 127 (mel bin 127):")
-print(spec_db[127, :5])
-
-# Também mostrar valores normalizados [-1, 1] como o modelo espera
-print("\n" + "="*60)
-print("VALORES NORMALIZADOS [-1, 1] (Como o modelo recebe)")
-print("="*60)
+# Normalizado como o modelo recebe
 min_val = spec_db.min()
 max_val = spec_db.max()
 spec_norm = 2 * (spec_db - min_val) / (max_val - min_val) - 1
 
-print(f"\nPrimeiros 5 valores normalizados da linha 0:")
-print(spec_norm[0, :5])
-
-print(f"\nPrimeiros 5 valores normalizados da linha 64:")
-print(spec_norm[64, :5])
+print("\nNormalizado [-1, 1]:")
+print(f"Linha 0: {spec_norm[0, :5]}")
+print(f"Linha 64: {spec_norm[64, :5]}")
