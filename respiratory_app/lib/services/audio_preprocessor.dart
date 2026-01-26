@@ -76,7 +76,7 @@ class AudioPreprocessor {
       return logMelSpec;
 
     } catch (e) {
-      print('[AudioPreprocessor] Erro fatal no processamento: $e');
+      print('[AudioPreprocessor] Deu ruim: $e');
       rethrow;
     }
   }
@@ -91,9 +91,8 @@ class AudioPreprocessor {
     
     final bytes = await file.readAsBytes();
     
-    // Header WAV padrão tem 44 bytes.
-    // Validar RIFF header simples
-    if (bytes.length < 44) throw Exception('Arquivo WAV corrompido ou muito curto');
+    // Arquivo muito pequeno = problema
+    if (bytes.length < 44) throw Exception('Arquivo WAV corrompido');
     
     // Ler Sample Rate do header (bytes 24-27, little endian)
     final sampleRate = bytes[24] | (bytes[25] << 8) | (bytes[26] << 16) | (bytes[27] << 24);
@@ -185,8 +184,6 @@ class AudioPreprocessor {
   List<List<double>> _applyMelFilterbank(List<List<double>> stftMag) {
     final nMels = AppConstants.nMels;
     final numFrames = stftMag.length;
-    final nMels = AppConstants.nMels; // 128
-    final numFrames = stftMag.length; // 157
     
     // Matriz de saida
     List<List<double>> melSpec = List.generate(nMels, (_) => List.filled(numFrames, 0.0));
@@ -230,7 +227,6 @@ class AudioPreprocessor {
   // Converte pra decibeis (escala mais facil de visualizar)
   List<List<double>> _powerToDb(List<List<double>> melSpec) {
     double topDb = 80.0;
-    double topDb = 80.0;
     double ref = 1.0;
     
     // Acha o valor maximo pra usar como referencia
@@ -252,12 +248,12 @@ class AudioPreprocessor {
         
         double db;
         if (val <= 1e-10) {
-          db = -topDb; // silence floor
+          db = -topDb; // silencio
         } else {
           db = 10.0 * math.log(val / ref) / math.ln10;
         }
         
-        // Ensure within range [-80, 0] relative to peak
+        // Limita em -80 dB
         if (db < -topDb) db = -topDb;
         
         dbRow.add(db);
